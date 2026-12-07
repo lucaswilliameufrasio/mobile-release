@@ -246,37 +246,37 @@ func TestExamplesAreValid(t *testing.T) {
 	}
 }
 
-const tixnowProvisioning = `
+const acmeProvisioning = `
 schema_version = 2
 
 [project]
 type = "flutter"
 
 [app]
-name = "TixNow"
+name = "Acme"
 
 [android]
-package_name = "br.com.tixnow.app"
+package_name = "com.acme.app"
 
 [ios]
-bundle_id = "br.com.tixnow.app"
+bundle_id = "com.acme.app"
 team_id = "ABCDE12345"
 signing = "manual"
 
 [ios.capabilities]
-associated_domains = ["applinks:go.tixnow.com.br"]
+associated_domains = ["applinks:go.acme.example"]
 push_notifications = true
 sign_in_with_apple = true
-app_groups = ["group.br.com.tixnow"]
+app_groups = ["group.com.acme"]
 other = ["NFC_TAG_READING"]
 
 [[ios.extensions]]
-bundle_id = "br.com.tixnow.app.notifications"
-name = "TixNow Notifications"
-capabilities = { app_groups = ["group.br.com.tixnow"] }
+bundle_id = "com.acme.app.notifications"
+name = "Acme Notifications"
+capabilities = { app_groups = ["group.com.acme"] }
 
 [[ios.extensions]]
-bundle_id = "br.com.tixnow.app.clip"
+bundle_id = "com.acme.app.clip"
 
 [ios.provisioning]
 directory = "ios/profiles"
@@ -294,14 +294,14 @@ destinations = ["play", "testflight"]
 `
 
 func TestParseProvisioning(t *testing.T) {
-	c := mustParse(t, tixnowProvisioning)
+	c := mustParse(t, acmeProvisioning)
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if got := c.IOS.Capabilities.AssociatedDomains; len(got) != 1 || got[0] != "applinks:go.tixnow.com.br" {
+	if got := c.IOS.Capabilities.AssociatedDomains; len(got) != 1 || got[0] != "applinks:go.acme.example" {
 		t.Fatalf("associated domains = %v", got)
 	}
-	if len(c.IOS.Extensions) != 2 || c.IOS.Extensions[0].Capabilities.AppGroups[0] != "group.br.com.tixnow" {
+	if len(c.IOS.Extensions) != 2 || c.IOS.Extensions[0].Capabilities.AppGroups[0] != "group.com.acme" {
 		t.Fatalf("extensions = %+v", c.IOS.Extensions)
 	}
 	if c.ProvisioningStrategy() != ProvisioningAPI || c.ProfilesDirectory() != "ios/profiles" || !c.InstallProfiles() {
@@ -349,27 +349,27 @@ func TestProvisioningIsBackwardCompatible(t *testing.T) {
 
 func TestProvisioningValidation(t *testing.T) {
 	bad := strings.NewReplacer(
-		`"applinks:go.tixnow.com.br"`, `"go.tixnow.com.br"`,
-		`app_groups = ["group.br.com.tixnow"]`+"\n", `app_groups = ["br.com.tixnow"]`+"\n",
+		`"applinks:go.acme.example"`, `"go.acme.example"`,
+		`app_groups = ["group.com.acme"]`+"\n", `app_groups = ["br.com.acme"]`+"\n",
 		`"NFC_TAG_READING"`, `"NFC"`,
-		`bundle_id = "br.com.tixnow.app.clip"`, `bundle_id = "br.com.tixnow.app.notifications"`,
+		`bundle_id = "com.acme.app.clip"`, `bundle_id = "com.acme.app.notifications"`,
 		`ios_profiles = ["development", "ad-hoc"]`, `ios_profiles = ["enterprise"]`,
 		`directory = "ios/profiles"`, `strategy = "sigh"`,
-	).Replace(tixnowProvisioning)
+	).Replace(acmeProvisioning)
 	c := mustParse(t, bad)
 	err := c.Validate()
 	if err == nil {
 		t.Fatal("expected problems")
 	}
 	for _, want := range []string{
-		"associated_domains", `"br.com.tixnow" must start with "group."`, `unknown App Store Connect capability "NFC"`,
+		"associated_domains", `"br.com.acme" must start with "group."`, `unknown App Store Connect capability "NFC"`,
 		"declared twice", "ios_profiles values", "ios.provisioning.strategy",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in:\n%v", want, err)
 		}
 	}
-	if _, err := Parse([]byte(strings.Replace(tixnowProvisioning, "push_notifications", "push", 1))); err == nil || !strings.Contains(err.Error(), "unknown keys") {
+	if _, err := Parse([]byte(strings.Replace(acmeProvisioning, "push_notifications", "push", 1))); err == nil || !strings.Contains(err.Error(), "unknown keys") {
 		t.Fatalf("typos in capabilities must be rejected, got %v", err)
 	}
 }

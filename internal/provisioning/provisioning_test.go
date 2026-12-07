@@ -17,14 +17,14 @@ import (
 )
 
 const (
-	app    = "br.com.tixnow.app"
-	clip   = "br.com.tixnow.app.clip"
-	notify = "br.com.tixnow.app.notifications"
+	app    = "com.acme.app"
+	clip   = "com.acme.app.clip"
+	notify = "com.acme.app.notifications"
 )
 
-// tixnow is the TixNow case: Associated Domains was added to the app, the
+// acme is the Acme case: Associated Domains was added to the app, the
 // App Clip was never registered and the ad-hoc profile became invalid.
-type tixnow struct {
+type acme struct {
 	server  *appstoretest.Server
 	desired Desired
 	adHoc   *appstoretest.Profile
@@ -32,7 +32,7 @@ type tixnow struct {
 	devices []string
 }
 
-func newTixNow(t *testing.T, strategy string) tixnow {
+func newAcme(t *testing.T, strategy string) acme {
 	t.Helper()
 	server := appstoretest.New(t)
 	development := server.AddCertificate("DEVELOPMENT", 200)
@@ -41,10 +41,10 @@ func newTixNow(t *testing.T, strategy string) tixnow {
 	first, second := server.AddDevice("QA iPhone"), server.AddDevice("PM iPad")
 	main := server.AddBundle(app, "PUSH_NOTIFICATIONS")
 	server.AddBundle(notify, "APP_GROUPS")
-	fixture := tixnow{server: server, devices: []string{first.ID, second.ID}}
-	fixture.adHoc = server.AddProfile(main, "TixNow AdHoc", appstore.ProfileIOSAdHoc, appstore.ProfileStateInvalid, 200, []string{distribution.ID}, []string{first.ID})
-	fixture.store = server.AddProfile(main, "TixNow AppStore", appstore.ProfileIOSAppStore, appstore.ProfileStateActive, 10, []string{distribution.ID}, nil)
-	server.AddProfile(main, "TixNow Development", appstore.ProfileIOSDevelopment, appstore.ProfileStateActive, 300, []string{development.ID}, []string{first.ID, second.ID})
+	fixture := acme{server: server, devices: []string{first.ID, second.ID}}
+	fixture.adHoc = server.AddProfile(main, "Acme AdHoc", appstore.ProfileIOSAdHoc, appstore.ProfileStateInvalid, 200, []string{distribution.ID}, []string{first.ID})
+	fixture.store = server.AddProfile(main, "Acme AppStore", appstore.ProfileIOSAppStore, appstore.ProfileStateActive, 10, []string{distribution.ID}, nil)
+	server.AddProfile(main, "Acme Development", appstore.ProfileIOSDevelopment, appstore.ProfileStateActive, 300, []string{development.ID}, []string{first.ID, second.ID})
 	notifyBundle := server.Bundle(notify)
 	server.AddProfile(notifyBundle, notify+" AdHoc", appstore.ProfileIOSAdHoc, appstore.ProfileStateActive, 300, []string{distribution.ID}, []string{first.ID, second.ID})
 	server.AddProfile(notifyBundle, notify+" AppStore", appstore.ProfileIOSAppStore, appstore.ProfileStateActive, 300, []string{distribution.ID}, nil)
@@ -52,13 +52,13 @@ func newTixNow(t *testing.T, strategy string) tixnow {
 
 	root := t.TempDir()
 	c := config.Config{
-		App: config.App{Name: "TixNow"},
+		App: config.App{Name: "Acme"},
 		IOS: config.IOS{
 			BundleID: app, TeamID: "ABCDE12345", Signing: config.SigningManual,
-			Capabilities: config.Capabilities{AssociatedDomains: []string{"applinks:go.tixnow.com.br"}, PushNotifications: true, SignInWithApple: true},
+			Capabilities: config.Capabilities{AssociatedDomains: []string{"applinks:go.acme.example"}, PushNotifications: true, SignInWithApple: true},
 			Extensions: []config.IOSExtension{
-				{BundleID: notify, Capabilities: config.Capabilities{AppGroups: []string{"group.br.com.tixnow"}}},
-				{BundleID: clip, Name: "TixNow Clip", Capabilities: config.Capabilities{AssociatedDomains: []string{"appclips:go.tixnow.com.br"}}},
+				{BundleID: notify, Capabilities: config.Capabilities{AppGroups: []string{"group.com.acme"}}},
+				{BundleID: clip, Name: "Acme Clip", Capabilities: config.Capabilities{AssociatedDomains: []string{"appclips:go.acme.example"}}},
 			},
 			Provisioning: config.Provisioning{Strategy: strategy},
 		},
@@ -71,7 +71,7 @@ func newTixNow(t *testing.T, strategy string) tixnow {
 	return fixture
 }
 
-func (f tixnow) planner(t *testing.T) Planner {
+func (f acme) planner(t *testing.T) Planner {
 	return Planner{API: f.server.Client(t), Now: func() time.Time { return f.server.Now }}
 }
 
@@ -106,7 +106,7 @@ func labels(capabilities []Capability) []string {
 }
 
 func TestPlanShowsEveryDifferenceAndWritesNothing(t *testing.T) {
-	f := newTixNow(t, "")
+	f := newAcme(t, "")
 	plan, err := f.planner(t).Plan(context.Background(), f.desired)
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +123,7 @@ func TestPlanShowsEveryDifferenceAndWritesNothing(t *testing.T) {
 		t.Fatalf("already enabled = %v", got)
 	}
 	adHoc := findProfile(t, main, config.ProfileAdHoc)
-	if adHoc.Action != Recreate || !slices.Contains(adHoc.Reasons, "invalid") || !slices.Contains(adHoc.Reasons, "1 registered device(s) missing") || adHoc.Name != "TixNow AdHoc" {
+	if adHoc.Action != Recreate || !slices.Contains(adHoc.Reasons, "invalid") || !slices.Contains(adHoc.Reasons, "1 registered device(s) missing") || adHoc.Name != "Acme AdHoc" {
 		t.Fatalf("ad-hoc = %+v", adHoc)
 	}
 	store := findProfile(t, main, config.ProfileAppStore)
@@ -163,10 +163,10 @@ func TestPlanShowsEveryDifferenceAndWritesNothing(t *testing.T) {
 	Render(&out, plan)
 	for _, want := range []string{
 		"+ enable Associated Domains (ASSOCIATED_DOMAINS)",
-		"applinks:go.tixnow.com.br",
-		"assign group.br.com.tixnow to the App ID in the Apple Developer portal",
-		`~ ad-hoc profile "TixNow AdHoc": invalid; capabilities change (the profile becomes invalid); 1 registered device(s) missing → recreate`,
-		`+ App ID not registered: register "TixNow Clip"`,
+		"applinks:go.acme.example",
+		"assign group.com.acme to the App ID in the Apple Developer portal",
+		`~ ad-hoc profile "Acme AdHoc": invalid; capabilities change (the profile becomes invalid); 1 registered device(s) missing → recreate`,
+		`+ App ID not registered: register "Acme Clip"`,
 		"10 change(s).",
 	} {
 		if !strings.Contains(out.String(), want) {
@@ -176,7 +176,7 @@ func TestPlanShowsEveryDifferenceAndWritesNothing(t *testing.T) {
 }
 
 func TestApplyEnablesCapabilitiesRecreatesProfilesAndIsIdempotent(t *testing.T) {
-	f := newTixNow(t, "")
+	f := newAcme(t, "")
 	ctx := context.Background()
 	plan, err := f.planner(t).Plan(ctx, f.desired)
 	if err != nil {
@@ -219,7 +219,7 @@ func TestApplyEnablesCapabilitiesRecreatesProfilesAndIsIdempotent(t *testing.T) 
 		}
 	}
 	// Existing names are kept: manual signing projects reference them.
-	if names := []string{profiles[0].Name, profiles[1].Name, profiles[2].Name}; !slices.Equal(names, []string{"TixNow AdHoc", "TixNow AppStore", "TixNow Development"}) {
+	if names := []string{profiles[0].Name, profiles[1].Name, profiles[2].Name}; !slices.Equal(names, []string{"Acme AdHoc", "Acme AppStore", "Acme Development"}) {
 		t.Fatalf("names = %v", names)
 	}
 	if f.server.Bundle(clip) == nil || len(f.server.ProfilesOf(clip)) != 3 {
@@ -270,7 +270,7 @@ func TestApplyEnablesCapabilitiesRecreatesProfilesAndIsIdempotent(t *testing.T) 
 }
 
 func TestFailureAfterDeletingReportsWhatWasDeleted(t *testing.T) {
-	f := newTixNow(t, "")
+	f := newAcme(t, "")
 	ctx := context.Background()
 	// The first POST /v1/profiles conflicts on the name (real API rule), the
 	// second one, after the delete, fails.
@@ -295,7 +295,7 @@ func TestFailureAfterDeletingReportsWhatWasDeleted(t *testing.T) {
 	if err != nil || string(backup) != string(appstoretest.Content(f.adHoc.Name, f.adHoc.UUID)) {
 		t.Fatalf("backup = %q, %v", backup, err)
 	}
-	if !strings.Contains(result.Err().Error(), "deleted profile \"TixNow AdHoc\" (id "+f.adHoc.ID) {
+	if !strings.Contains(result.Err().Error(), "deleted profile \"Acme AdHoc\" (id "+f.adHoc.ID) {
 		t.Fatalf("error must say what was deleted: %v", result.Err())
 	}
 
@@ -306,19 +306,19 @@ func TestFailureAfterDeletingReportsWhatWasDeleted(t *testing.T) {
 	}
 	// The name comes back from the local backup: manual signing projects
 	// reference profiles by name.
-	if profile := findProfile(t, findTarget(t, retry, app), config.ProfileAdHoc); profile.Action != Create || profile.Name != "TixNow AdHoc" {
+	if profile := findProfile(t, findTarget(t, retry, app), config.ProfileAdHoc); profile.Action != Create || profile.Name != "Acme AdHoc" {
 		t.Fatalf("retry plan = %+v", profile)
 	}
 	if err := (Applier{API: f.server.Client(t)}).Apply(ctx, retry).Err(); err != nil {
 		t.Fatal(err)
 	}
-	if profiles := f.server.ProfilesOf(app); profiles[0].Name != "TixNow AdHoc" || profiles[0].Type != appstore.ProfileIOSAdHoc {
+	if profiles := f.server.ProfilesOf(app); profiles[0].Name != "Acme AdHoc" || profiles[0].Type != appstore.ProfileIOSAdHoc {
 		t.Fatalf("profiles after retry = %+v", profiles)
 	}
 }
 
 func TestCreateFailureBeforeDeletingKeepsTheOldProfile(t *testing.T) {
-	f := newTixNow(t, "")
+	f := newAcme(t, "")
 	ctx := context.Background()
 	plan, err := f.planner(t).Plan(ctx, f.desired)
 	if err != nil {
@@ -340,7 +340,7 @@ func TestCreateFailureBeforeDeletingKeepsTheOldProfile(t *testing.T) {
 }
 
 func TestCapabilityFailureSkipsThatAppIDOnly(t *testing.T) {
-	f := newTixNow(t, "")
+	f := newAcme(t, "")
 	ctx := context.Background()
 	plan, err := f.planner(t).Plan(ctx, f.desired)
 	if err != nil {
@@ -363,7 +363,7 @@ func TestCapabilityFailureSkipsThatAppIDOnly(t *testing.T) {
 }
 
 func TestDryRunMakesNoWrites(t *testing.T) {
-	f := newTixNow(t, "")
+	f := newAcme(t, "")
 	ctx := context.Background()
 	plan, err := f.planner(t).Plan(ctx, f.desired)
 	if err != nil {
@@ -383,7 +383,7 @@ func TestDryRunMakesNoWrites(t *testing.T) {
 			t.Fatalf("dry run created %s", dir)
 		}
 	}
-	for _, want := range []string{"+ register App ID " + clip, "+ enable Associated Domains on " + app, `~ recreate ad-hoc profile "TixNow AdHoc"`, "would include 1 certificate(s) and 2 device(s)"} {
+	for _, want := range []string{"+ register App ID " + clip, "+ enable Associated Domains on " + app, `~ recreate ad-hoc profile "Acme AdHoc"`, "would include 1 certificate(s) and 2 device(s)"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, out.String())
 		}
@@ -391,7 +391,7 @@ func TestDryRunMakesNoWrites(t *testing.T) {
 }
 
 func TestMatchStrategyRegeneratesThroughMatch(t *testing.T) {
-	f := newTixNow(t, config.ProvisioningMatch)
+	f := newAcme(t, config.ProvisioningMatch)
 	ctx := context.Background()
 	plan, err := f.planner(t).Plan(ctx, f.desired)
 	if err != nil {
@@ -417,7 +417,7 @@ func TestMatchStrategyRegeneratesThroughMatch(t *testing.T) {
 }
 
 func TestXcodeStrategyOnlyFixesAppIDs(t *testing.T) {
-	f := newTixNow(t, config.ProvisioningNone)
+	f := newAcme(t, config.ProvisioningNone)
 	ctx := context.Background()
 	plan, err := f.planner(t).Plan(ctx, f.desired)
 	if err != nil {
@@ -457,7 +457,7 @@ func TestBlockedWithoutCertificate(t *testing.T) {
 }
 
 func TestTeamMismatchWarns(t *testing.T) {
-	f := newTixNow(t, "")
+	f := newAcme(t, "")
 	f.server.Bundle(app).SeedID = "ZZZZZ99999"
 	plan, err := f.planner(t).Plan(context.Background(), f.desired)
 	if err != nil {

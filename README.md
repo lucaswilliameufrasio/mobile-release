@@ -83,7 +83,7 @@ trusted network, do not serve APKs containing credentials, and ensure the
 phone can reach the chosen IP and port. The APK must be signed compatibly with
 any installed copy. This is not Flutter hot reload or a silent update.
 The downloaded filename combines the app name and the APK's build timestamp
-in UTC, for example `tixnow-bar-20261116-123045-utc.apk`. Existing local
+in UTC, for example `acme-bar-20261116-123045-utc.apk`. Existing local
 artifacts and the app's installed name are not renamed.
 
 ### iOS App IDs, capabilities and profiles
@@ -97,11 +97,11 @@ project, on directories given as arguments, or on every app listed in a file:
 
 ```toml
 [ios.capabilities]
-associated_domains = ["applinks:go.tixnow.com.br"]
+associated_domains = ["applinks:go.acme.example"]
 push_notifications = true
 
 [[ios.extensions]]
-bundle_id = "br.com.tixnow.app.clip"
+bundle_id = "com.acme.app.clip"
 
 [environments.staging]
 ios_profiles = ["development", "ad-hoc"]   # default: from the destinations
@@ -119,7 +119,7 @@ New profiles are created before old ones are deleted when App Store Connect
 allows it (otherwise the old one is backed up first and a failure names
 exactly what was deleted), names are kept, and `doctor` warns about profiles
 expiring within 30 days. See
-[docs/ios-profiles.md](docs/ios-profiles.md) for the schema, the TixNow
+[docs/ios-profiles.md](docs/ios-profiles.md) for the schema, the Acme
 example, CI usage and limitations.
 
 ## release.toml

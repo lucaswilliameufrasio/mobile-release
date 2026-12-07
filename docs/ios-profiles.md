@@ -15,19 +15,19 @@ Apple Developer portal app by app.
 - `doctor` warns about profiles expiring within 30 days and fails on invalid,
   expired or missing ones.
 
-## Example: Associated Domains for TixNow
+## Example: Associated Domains for Acme
 
-TixNow needs universal links for `go.tixnow.com.br`. Declare it in TixNow's
+Acme needs universal links for `go.acme.example`. Declare it in Acme's
 `release.toml`:
 
 ```toml
 [ios]
-bundle_id = "br.com.tixnow.app"
+bundle_id = "com.acme.app"
 team_id = "ABCDE12345"
 signing = "manual"
 
 [ios.capabilities]
-associated_domains = ["applinks:go.tixnow.com.br"]
+associated_domains = ["applinks:go.acme.example"]
 push_notifications = true
 ```
 
@@ -37,7 +37,7 @@ Capabilities > Associated Domains), which is where iOS reads it from:
 ```xml
 <key>com.apple.developer.associated-domains</key>
 <array>
-  <string>applinks:go.tixnow.com.br</string>
+  <string>applinks:go.acme.example</string>
 </array>
 ```
 
@@ -45,14 +45,14 @@ Then:
 
 ```console
 $ mobile-release profiles plan
-TixNow (/home/me/apps/tixnow, team ABCDE12345, profiles: ad-hoc, app-store via App Store Connect API)
-  br.com.tixnow.app
+Acme (/home/me/apps/acme, team ABCDE12345, profiles: ad-hoc, app-store via App Store Connect API)
+  com.acme.app
     ✓ App ID registered
     ✓ Push Notifications
     + enable Associated Domains (ASSOCIATED_DOMAINS)
-      · domains go in the entitlements file (com.apple.developer.associated-domains): applinks:go.tixnow.com.br
-    ~ ad-hoc profile "TixNow AdHoc": capabilities change (the profile becomes invalid) → recreate
-    ~ app-store profile "TixNow AppStore": capabilities change (the profile becomes invalid) → recreate
+      · domains go in the entitlements file (com.apple.developer.associated-domains): applinks:go.acme.example
+    ~ ad-hoc profile "Acme AdHoc": capabilities change (the profile becomes invalid) → recreate
+    ~ app-store profile "Acme AppStore": capabilities change (the profile becomes invalid) → recreate
   3 change(s).
 
 1 app(s): 3 change(s), 0 blocked, 0 with errors.
@@ -75,15 +75,15 @@ capabilities, and their profile types are derived from the destinations).
 
 ```toml
 [ios]
-bundle_id = "br.com.tixnow.app"
+bundle_id = "com.acme.app"
 team_id = "ABCDE12345"
 signing = "manual"                 # match | automatic | manual
 
 # Capabilities of the app's App ID. Only enabling is managed: capabilities
 # enabled in the portal but not listed here are never disabled.
 [ios.capabilities]
-associated_domains = ["applinks:go.tixnow.com.br"]   # enables ASSOCIATED_DOMAINS
-app_groups = ["group.br.com.tixnow"]                 # enables APP_GROUPS (see limitations)
+associated_domains = ["applinks:go.acme.example"]   # enables ASSOCIATED_DOMAINS
+app_groups = ["group.com.acme"]                 # enables APP_GROUPS (see limitations)
 push_notifications = true                            # PUSH_NOTIFICATIONS
 sign_in_with_apple = true                            # APPLE_ID_AUTH (primary App ID)
 other = ["NFC_TAG_READING"]                          # any App Store Connect capability type
@@ -91,13 +91,13 @@ other = ["NFC_TAG_READING"]                          # any App Store Connect cap
 # Other bundle ids shipped inside the app: extensions, App Clip, watch app.
 # Each gets its own App ID and the same profile types as the app.
 [[ios.extensions]]
-bundle_id = "br.com.tixnow.app.notifications"
-name = "TixNow Notifications"                        # App ID name when registering it
-capabilities = { app_groups = ["group.br.com.tixnow"] }
+bundle_id = "com.acme.app.notifications"
+name = "Acme Notifications"                        # App ID name when registering it
+capabilities = { app_groups = ["group.com.acme"] }
 
 [[ios.extensions]]
-bundle_id = "br.com.tixnow.app.clip"                 # App Clip
-capabilities = { associated_domains = ["appclips:go.tixnow.com.br"] }
+bundle_id = "com.acme.app.clip"                 # App Clip
+capabilities = { associated_domains = ["appclips:go.acme.example"] }
 
 [ios.provisioning]
 # strategy = "api"                 # api | match | none (default: from ios.signing)
@@ -181,7 +181,7 @@ comment):
 
 ```text
 # ~/apps/mobile-apps.txt
-tixnow
+acme
 shop
 fidelity
 delivery
@@ -197,7 +197,7 @@ mobile-release profiles apply -apps ~/apps/mobile-apps.txt -dry-run   # every st
 ```
 
 Project directories can also be passed as arguments
-(`mobile-release profiles plan ~/apps/tixnow ~/apps/shop`); without either, the
+(`mobile-release profiles plan ~/apps/acme ~/apps/shop`); without either, the
 current project (`-dir`, default `.`) is used. Apps with iOS disabled are
 skipped. Apps sharing an API key share one token; rate-limited requests (429)
 are retried honouring `Retry-After`.

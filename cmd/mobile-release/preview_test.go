@@ -26,7 +26,7 @@ func TestPreviewHandlerServesOnlySelectedAPK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(previewHandler(file, info, "/secret/app.apk", "tixnow-bar-20261116-120000-utc.apk"))
+	server := httptest.NewServer(previewHandler(file, info, "/secret/app.apk", "acme-bar-20261116-120000-utc.apk"))
 	defer server.Close()
 	for _, tc := range []struct {
 		method string
@@ -55,7 +55,7 @@ func TestPreviewHandlerServesOnlySelectedAPK(t *testing.T) {
 		if resp.StatusCode != tc.status || (tc.status == http.StatusOK && string(body) != tc.body) {
 			t.Fatalf("%s %s: status %d, body %q", tc.method, tc.path, resp.StatusCode, body)
 		}
-		if tc.status == http.StatusOK && resp.Header.Get("Content-Disposition") != `attachment; filename="tixnow-bar-20261116-120000-utc.apk"` {
+		if tc.status == http.StatusOK && resp.Header.Get("Content-Disposition") != `attachment; filename="acme-bar-20261116-120000-utc.apk"` {
 			t.Fatalf("unexpected download name: %q", resp.Header.Get("Content-Disposition"))
 		}
 	}
@@ -67,7 +67,7 @@ func TestPreviewFilename(t *testing.T) {
 		name string
 		want string
 	}{
-		{"TixNow Bar", "tixnow-bar-20261116-123045-utc.apk"},
+		{"Acme Bar", "acme-bar-20261116-123045-utc.apk"},
 		{"Café & Bar", "cafe-bar-20261116-123045-utc.apk"},
 		{"../\"evil\r\nX: yes", "evil-x-yes-20261116-123045-utc.apk"},
 		{"🍹", "app-20261116-123045-utc.apk"},

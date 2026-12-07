@@ -15,24 +15,24 @@ import (
 	"github.com/lucaswilliameufrasio/mobile-release/v2/internal/provisioning"
 )
 
-const tixnowToml = `schema_version = 2
+const acmeToml = `schema_version = 2
 
 [project]
 type = "flutter"
 
 [app]
-name = "TixNow"
+name = "Acme"
 
 [android]
-package_name = "br.com.tixnow.app"
+package_name = "com.acme.app"
 
 [ios]
-bundle_id = "br.com.tixnow.app"
+bundle_id = "com.acme.app"
 team_id = "ABCDE12345"
 signing = "manual"
 
 [ios.capabilities]
-associated_domains = ["applinks:go.tixnow.com.br"]
+associated_domains = ["applinks:go.acme.example"]
 
 [environments.production]
 destinations = ["play", "testflight"]
@@ -83,14 +83,14 @@ func profilesWorkspace(t *testing.T) (*appstoretest.Server, string, []string) {
 	server := appstoretest.New(t)
 	server.Now = time.Now().UTC().Truncate(time.Second)
 	distribution := server.AddCertificate("DISTRIBUTION", 300)
-	tixnow := server.AddBundle("br.com.tixnow.app")
-	server.AddProfile(tixnow, "TixNow AppStore", appstore.ProfileIOSAppStore, appstore.ProfileStateActive, 200, []string{distribution.ID}, nil)
+	acme := server.AddBundle("com.acme.app")
+	server.AddProfile(acme, "Acme AppStore", appstore.ProfileIOSAppStore, appstore.ProfileStateActive, 200, []string{distribution.ID}, nil)
 	shop := server.AddBundle("com.example.shop")
 	server.AddProfile(shop, "Shop AppStore", appstore.ProfileIOSAppStore, appstore.ProfileStateActive, 200, []string{distribution.ID}, nil)
 
 	workspace := t.TempDir()
 	var roots []string
-	for name, content := range map[string]string{"tixnow": tixnowToml, "shop": shopToml, "droid": androidOnlyToml} {
+	for name, content := range map[string]string{"acme": acmeToml, "shop": shopToml, "droid": androidOnlyToml} {
 		root := filepath.Join(workspace, name)
 		if err := os.MkdirAll(root, 0o755); err != nil {
 			t.Fatal(err)
@@ -101,7 +101,7 @@ func profilesWorkspace(t *testing.T) (*appstoretest.Server, string, []string) {
 		roots = append(roots, root)
 	}
 	list := filepath.Join(workspace, "apps.txt")
-	if err := os.WriteFile(list, []byte("# every app we maintain\ntixnow\nshop   # store app\n\ndroid\n"), 0o644); err != nil {
+	if err := os.WriteFile(list, []byte("# every app we maintain\nacme\nshop   # store app\n\ndroid\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -155,7 +155,7 @@ func TestProfilesPlanAndApplyAcrossApps(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"TixNow (", "+ enable Associated Domains (ASSOCIATED_DOMAINS)", `~ app-store profile "TixNow AppStore": capabilities change`,
+		"Acme (", "+ enable Associated Domains (ASSOCIATED_DOMAINS)", `~ app-store profile "Acme AppStore": capabilities change`,
 		"Shop (", "Up to date.", "skipped: iOS is disabled",
 		"3 app(s): 2 change(s), 0 blocked, 0 with errors.", "Nothing was changed.",
 	} {
@@ -177,7 +177,7 @@ func TestProfilesPlanAndApplyAcrossApps(t *testing.T) {
 	if writes := server.Writes(); len(writes) != 0 {
 		t.Fatalf("dry run wrote: %v", writes)
 	}
-	if _, err := os.Stat(filepath.Join(workspace, "tixnow", "dist")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(workspace, "acme", "dist")); !os.IsNotExist(err) {
 		t.Fatal("dry run must not write profiles")
 	}
 	if !strings.Contains(out, "Dry run: nothing was changed") || !strings.Contains(out, "would be recreated") {
@@ -199,7 +199,7 @@ func TestProfilesPlanAndApplyAcrossApps(t *testing.T) {
 		t.Fatalf("writes = %v", server.Writes())
 	}
 	for _, file := range []string{
-		filepath.Join(workspace, "tixnow", "dist", "profiles", "br.com.tixnow.app_app-store.mobileprovision"),
+		filepath.Join(workspace, "acme", "dist", "profiles", "com.acme.app_app-store.mobileprovision"),
 		filepath.Join(workspace, "shop", "dist", "profiles", "com.example.shop_app-store.mobileprovision"),
 	} {
 		if _, err := os.Stat(file); err != nil {
@@ -334,7 +334,7 @@ func TestSetupAsksForTheAPIKeyOnlyWhenProvisioningIsDeclared(t *testing.T) {
 		}
 		return declaresProvisioning(a.config)
 	}
-	if !parse(tixnowToml) {
+	if !parse(acmeToml) {
 		t.Fatal("capabilities declare provisioning")
 	}
 	automatic := strings.Replace(shopToml, `signing = "manual"`, `signing = "automatic"`, 1)

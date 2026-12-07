@@ -117,7 +117,7 @@ func capabilities(declared config.Capabilities) []Capability {
 	return list
 }
 
-// nameFromIdentifier names an extension App ID ("TixNow clip") when
+// nameFromIdentifier names an extension App ID ("Acme clip") when
 // release.toml gives no name. App ID names only accept letters, digits and
 // spaces.
 func nameFromIdentifier(app, identifier string) string {
