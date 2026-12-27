@@ -280,7 +280,7 @@ The reusable workflow installs the CLI and runs `deploy` without prompts
 ```yaml
 jobs:
   release:
-    uses: lucaswilliameufrasio/mobile-release/.github/workflows/reusable-release.yml@v2.0.1
+    uses: lucaswilliameufrasio/mobile-release/.github/workflows/reusable-release.yml@v2.6.0
     with:
       environment: staging
       platform: android
@@ -298,6 +298,11 @@ Accepted secrets: `MOBILE_RELEASE_ANDROID_KEYSTORE_BASE64`,
 `MOBILE_RELEASE_MATCH_PASSWORD`, `MOBILE_RELEASE_MATCH_SSH_KEY` and
 `MOBILE_RELEASE_EXPO_TOKEN`. When something is missing, the error lists exactly
 which ones.
+
+To require a person's approval before a release can read the store keys, pass
+`github-environment` and follow
+[docs/release-approval.md](docs/release-approval.md). It covers public and
+private repositories, because GitHub's options depend on the plan.
 
 ## Security
 
