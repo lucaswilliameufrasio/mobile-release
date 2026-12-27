@@ -28,6 +28,10 @@ lists what is missing and how to install it.
 
 ## Quick start
 
+First store upload? Follow the [step-by-step guide in Portuguese](docs/first-release.md)
+to create signing keys, configure GitHub environments and distribute a build
+through Google Play internal testing or TestFlight.
+
 ```bash
 cd my-app
 mobile-release init      # detects type, ids and .env files; asks for environments and destinations
