@@ -68,8 +68,8 @@ repository secrets, **delete those**: any job can read them without approval.
 
 ### 3. Point the workflow at it
 
-With the reusable workflow, pass `github-environment`. It needs a version
-after v2.5.0:
+With the reusable workflow, pass `github-environment`. It needs v2.6.0
+or later:
 
 ```yaml
 jobs:

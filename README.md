@@ -280,7 +280,7 @@ The reusable workflow installs the CLI and runs `deploy` without prompts
 ```yaml
 jobs:
   release:
-    uses: lucaswilliameufrasio/mobile-release/.github/workflows/reusable-release.yml@v2.0.1
+    uses: lucaswilliameufrasio/mobile-release/.github/workflows/reusable-release.yml@v2.6.0
     with:
       environment: staging
       platform: android
