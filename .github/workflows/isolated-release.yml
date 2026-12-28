@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lucaswilliameufrasio/mobile-release
-          ref: 6d8c5cfa8b8f1c7651bffa9bb2c330b00c2f8068
+          ref: 648b362de642879b2b0e7a2d503475cef56a6a81
           persist-credentials: false
           path: tools
           sparse-checkout: scripts
@@ -101,7 +101,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lucaswilliameufrasio/mobile-release
-          ref: 6d8c5cfa8b8f1c7651bffa9bb2c330b00c2f8068
+          ref: 648b362de642879b2b0e7a2d503475cef56a6a81
           persist-credentials: false
           path: tools
           sparse-checkout: |
