@@ -311,6 +311,10 @@ private repositories, because GitHub's options depend on the plan.
 Independently, opt into [platform-specific credentials](docs/release-approval.md#optional-isolation-by-platform)
 with `scoped-secrets: true` in the reusable workflow. The default is `false`.
 
+To block releases before environment approval, enable the optional
+[release security checks](docs/release-security.md). Both `security-scan`
+and `ai-review` default to `false`.
+
 ## Security
 
 - No secret goes into `release.toml`, process arguments or logs; printed

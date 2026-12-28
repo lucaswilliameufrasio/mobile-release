@@ -17,6 +17,8 @@ on:
       environment: { required: false, type: string, default: "", description: "environment from release.toml" }
       github-environment: { required: false, type: string, default: "", description: "GitHub environment that holds the secrets and approval rules; empty uses none" }
       scoped-secrets: { required: false, type: boolean, default: false, description: "Limit secrets to one platform and the release step" }
+      security-scan: { required: false, type: boolean, default: false }
+      ai-review: { required: false, type: boolean, default: false }
       platform: { required: false, type: string, default: all }
       runner: { required: false, type: string, default: macos-26 }
       mobile-release-version: { required: false, type: string, default: latest }
@@ -43,7 +45,19 @@ permissions:
   contents: read
 
 jobs:
+  security:
+    if: inputs.security-scan || inputs.ai-review
+    uses: ./.github/workflows/release-security.yml
+    with:
+      security-scan: ${{ inputs.security-scan }}
+      ai-review: ${{ inputs.ai-review }}
+
   release:
+    needs: security
+    if: >-
+      !cancelled() &&
+      (needs.security.result == 'success' ||
+       (needs.security.result == 'skipped' && !inputs.security-scan && !inputs.ai-review))
     runs-on: ${{ inputs.runner }}
     environment: ${{ inputs.github-environment }}
     concurrency:
@@ -71,6 +85,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

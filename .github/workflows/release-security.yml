@@ -1,0 +1,68 @@
+name: Release security
+on:
+  workflow_call:
+    inputs:
+      security-scan: { type: boolean, default: false }
+      ai-review: { type: boolean, default: false }
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check local review attestation
+        if: inputs.ai-review
+        env:
+          REVIEWED: ${{ vars.MOBILE_RELEASE_AI_REVIEW_SHA }}
+        run: |
+          if [[ "$REVIEWED" != "$GITHUB_SHA" ]]; then
+            echo "Missing local review for $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Local review attested for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.security-scan
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: app
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.security-scan
+        with:
+          repository: lucaswilliameufrasio/mobile-release
+          ref: 86ec577537282c0f1877bdd6a938f649ae7974ad
+          persist-credentials: false
+          path: policy
+          sparse-checkout: scripts
+
+      - name: Install scanners outside the app
+        if: inputs.security-scan
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv tools
+          tools/bin/pip install --disable-pip-version-check --only-binary=:all: 'semgrep==1.190.0'
+          fetch() {
+            curl --proto '=https' -fsSL --retry 2 "https://github.com/$1/releases/download/$2/$3" -o "$3"
+            echo "$4  $3" | sha256sum --check -
+          }
+          fetch google/osv-scanner v2.8.1 osv-scanner_linux_amd64 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
+          install osv-scanner_linux_amd64 tools/bin/osv-scanner
+          fetch zizmorcore/zizmor v1.33.1 zizmor-x86_64-unknown-linux-gnu.tar.gz 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+          tar -xzf zizmor-x86_64-unknown-linux-gnu.tar.gz -C tools/bin
+          fetch gitleaks/gitleaks v8.30.1 gitleaks_8.30.1_linux_x64.tar.gz 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          tar -xzf gitleaks_8.30.1_linux_x64.tar.gz -C tools/bin gitleaks
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+
+      - name: Inspect release commit
+        if: inputs.security-scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I policy/scripts/security-scan.py app "$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"

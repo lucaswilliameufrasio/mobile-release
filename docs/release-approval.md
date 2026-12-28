@@ -5,6 +5,7 @@ page adds a person's approval before the job starts and before it can read the
 keys. It uses GitHub environments, not a feature of the CLI.
 
 For signing keys and the first store upload, see the [first release guide](first-release.md).
+To inspect a commit before the approval prompt, see [release security](release-security.md).
 
 ## Optional isolation by platform
 
