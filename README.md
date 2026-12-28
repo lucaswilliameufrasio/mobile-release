@@ -315,6 +315,10 @@ To block releases before environment approval, enable the optional
 [release security checks](docs/release-security.md). Both `security-scan`
 and `ai-review` default to `false`.
 
+For separate build, signing and publishing runners, opt into
+[isolated native releases](docs/isolated-release.md). This uses a different
+credential layout and accepts unsigned APK/AAB or IPA files.
+
 ## Security
 
 - No secret goes into `release.toml`, process arguments or logs; printed

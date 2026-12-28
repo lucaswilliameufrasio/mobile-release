@@ -14,6 +14,11 @@ para o público vem [depois dos testes](#distribuição-pública).
 
 ## Preparação
 
+Se o app usa [assinatura em runners separados](isolated-release.md),
+siga a tabela desse fluxo ao cadastrar credenciais. A chave de assinatura
+fica apenas em `signed` ou `signed-ios`. No iOS esse fluxo exige o certificado
+de distribuição e o perfil do app, além da chave de API para o envio.
+
 Opcional: para [separar as chaves por plataforma](release-approval.md#optional-isolation-by-platform),
 substitua `signed` e `internal` nos comandos `gh` e `send_file` pelos nomes
 dos ambientes GitHub de cada plataforma. Mantenha os nomes originais no
