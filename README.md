@@ -319,6 +319,9 @@ For separate build, signing and publishing runners, opt into
 [isolated native releases](docs/isolated-release.md). This uses a different
 credential layout and accepts unsigned APK/AAB or IPA files.
 
+Before signing, you can also [verify build inputs and unsigned packages](docs/build-integrity.md),
+compare independent builds and generate a CycloneDX inventory and provenance record.
+
 ## Security
 
 - No secret goes into `release.toml`, process arguments or logs; printed

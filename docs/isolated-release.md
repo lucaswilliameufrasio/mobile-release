@@ -57,7 +57,9 @@ bundle ID and signs embedded frameworks before the main executable.
    `Payload/Name.app` built for generic iOS with `CODE_SIGNING_ALLOWED=NO`.
    Upload only these files, with no subdirectories, using `upload-artifact`
    and expose its `artifact-id` as the build job's `artifact` output.
-4. Add this job. Pin the workflow to a reviewed commit, replace the example
+4. Optionally [verify the unsigned packages](build-integrity.md) first and
+   use the verifier's output as the artifact ID.
+5. Add this job. Pin the workflow to a reviewed commit, replace the example
    identifier, and use fixed choices (`android`/`ios`, `signed`/`internal`).
 
 ```yaml

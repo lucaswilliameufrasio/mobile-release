@@ -1,0 +1,94 @@
+name: Verify unsigned release
+on:
+  workflow_call:
+    inputs:
+      platform: { type: string, required: true }
+      number: { type: string, required: true }
+      primary: { type: string, required: true }
+      repeat: { type: string, default: "" }
+      reproducible: { type: boolean, default: false }
+      inspect: { type: boolean, default: false }
+      sbom: { type: boolean, default: false }
+      provenance: { type: boolean, default: false }
+    outputs:
+      artifact:
+        value: ${{ jobs.verify.outputs.artifact }}
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.check.outputs.artifact }}
+    env:
+      PLATFORM: ${{ inputs.platform }}
+      PRIMARY: ${{ inputs.primary }}
+      REPEAT: ${{ inputs.repeat }}
+      COMPARE: ${{ inputs.reproducible }}
+      BUILD_NUMBER: ${{ inputs.number }}
+    steps:
+      - name: Validate release inputs
+        run: |
+          [[ "$PLATFORM" == android || "$PLATFORM" == ios ]]
+          [[ "$PRIMARY" =~ ^[1-9][0-9]*$ ]]
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          if [[ "$COMPARE" == true ]]; then
+            [[ "$REPEAT" =~ ^[1-9][0-9]*$ && "$PRIMARY" != "$REPEAT" ]]
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: app
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lucaswilliameufrasio/mobile-release
+          ref: 3d9af5721416bbfd4e3c6cab3bff442698ea94f9
+          path: tools
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.primary }}
+          path: primary
+          merge-multiple: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.reproducible
+        with:
+          artifact-ids: ${{ inputs.repeat }}
+          path: repeat
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Prepare manifest readers
+        if: inputs.platform == 'android' && inputs.inspect
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          curl -fsSL --proto '=https' --retry 2 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o bundletool.jar
+          echo 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar' | sha256sum -c -
+      - name: Verify packages before signing
+        id: check
+        shell: bash
+        env:
+          INSPECT: ${{ inputs.inspect }}
+          SBOM: ${{ inputs.sbom }}
+          PROVENANCE: ${{ inputs.provenance }}
+          BUNDLETOOL: ${{ github.workspace }}/bundletool.jar
+        run: |
+          set -euo pipefail
+          opts=(--app app --primary primary --number "$BUILD_NUMBER")
+          if [[ "$COMPARE" == true ]]; then opts+=(--repeat repeat); fi
+          if [[ "$INSPECT" == true ]]; then opts+=(--inspect); fi
+          if [[ "$SBOM" == true ]]; then opts+=(--sbom); fi
+          if [[ "$PROVENANCE" == true ]]; then opts+=(--provenance); fi
+          echo "### $GITHUB_SHA: $PLATFORM build $BUILD_NUMBER, artifact $PRIMARY" >> "$GITHUB_STEP_SUMMARY"
+          python3 -I tools/scripts/verify-build.py "$PLATFORM" "${opts[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "artifact=$PRIMARY" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.sbom || inputs.provenance
+        with:
+          name: evidence-${{ inputs.platform }}-${{ github.run_attempt }}
+          path: evidence/*.json
+          if-no-files-found: error
+          retention-days: 7
