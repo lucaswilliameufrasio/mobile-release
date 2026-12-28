@@ -16,6 +16,7 @@ on:
       command: { required: false, type: string, default: deploy, description: "deploy or qa" }
       environment: { required: false, type: string, default: "", description: "environment from release.toml" }
       github-environment: { required: false, type: string, default: "", description: "GitHub environment that holds the secrets and approval rules; empty uses none" }
+      scoped-secrets: { required: false, type: boolean, default: false, description: "Limit secrets to one platform and the release step" }
       platform: { required: false, type: string, default: all }
       runner: { required: false, type: string, default: macos-26 }
       mobile-release-version: { required: false, type: string, default: latest }
@@ -49,62 +50,88 @@ jobs:
       group: mobile-release-${{ github.repository }}-${{ inputs.environment }}
       cancel-in-progress: false
     env:
-      MOBILE_RELEASE_ANDROID_KEYSTORE_BASE64: ${{ secrets.MOBILE_RELEASE_ANDROID_KEYSTORE_BASE64 }}
-      MOBILE_RELEASE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MOBILE_RELEASE_ANDROID_KEYSTORE_PASSWORD }}
-      MOBILE_RELEASE_ANDROID_KEY_ALIAS: ${{ secrets.MOBILE_RELEASE_ANDROID_KEY_ALIAS }}
-      MOBILE_RELEASE_ANDROID_KEY_PASSWORD: ${{ secrets.MOBILE_RELEASE_ANDROID_KEY_PASSWORD }}
-      MOBILE_RELEASE_GOOGLE_PLAY_JSON_BASE64: ${{ secrets.MOBILE_RELEASE_GOOGLE_PLAY_JSON_BASE64 }}
-      MOBILE_RELEASE_FIREBASE_SERVICE_ACCOUNT_BASE64: ${{ secrets.MOBILE_RELEASE_FIREBASE_SERVICE_ACCOUNT_BASE64 }}
-      MOBILE_RELEASE_APP_STORE_KEY_ID: ${{ secrets.MOBILE_RELEASE_APP_STORE_KEY_ID }}
-      MOBILE_RELEASE_APP_STORE_ISSUER_ID: ${{ secrets.MOBILE_RELEASE_APP_STORE_ISSUER_ID }}
-      MOBILE_RELEASE_APP_STORE_PRIVATE_KEY_BASE64: ${{ secrets.MOBILE_RELEASE_APP_STORE_PRIVATE_KEY_BASE64 }}
-      MOBILE_RELEASE_MATCH_GIT_URL: ${{ secrets.MOBILE_RELEASE_MATCH_GIT_URL }}
-      MOBILE_RELEASE_MATCH_PASSWORD: ${{ secrets.MOBILE_RELEASE_MATCH_PASSWORD }}
-      MOBILE_RELEASE_EXPO_TOKEN: ${{ secrets.MOBILE_RELEASE_EXPO_TOKEN }}
+      MOBILE_RELEASE_ANDROID_KEYSTORE_BASE64: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_ANDROID_KEYSTORE_BASE64 || '' }}
+      MOBILE_RELEASE_ANDROID_KEYSTORE_PASSWORD: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_ANDROID_KEYSTORE_PASSWORD || '' }}
+      MOBILE_RELEASE_ANDROID_KEY_ALIAS: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_ANDROID_KEY_ALIAS || '' }}
+      MOBILE_RELEASE_ANDROID_KEY_PASSWORD: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_ANDROID_KEY_PASSWORD || '' }}
+      MOBILE_RELEASE_GOOGLE_PLAY_JSON_BASE64: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_GOOGLE_PLAY_JSON_BASE64 || '' }}
+      MOBILE_RELEASE_FIREBASE_SERVICE_ACCOUNT_BASE64: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_FIREBASE_SERVICE_ACCOUNT_BASE64 || '' }}
+      MOBILE_RELEASE_APP_STORE_KEY_ID: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_APP_STORE_KEY_ID || '' }}
+      MOBILE_RELEASE_APP_STORE_ISSUER_ID: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_APP_STORE_ISSUER_ID || '' }}
+      MOBILE_RELEASE_APP_STORE_PRIVATE_KEY_BASE64: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_APP_STORE_PRIVATE_KEY_BASE64 || '' }}
+      MOBILE_RELEASE_MATCH_GIT_URL: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_MATCH_GIT_URL || '' }}
+      MOBILE_RELEASE_MATCH_PASSWORD: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_MATCH_PASSWORD || '' }}
+      MOBILE_RELEASE_EXPO_TOKEN: ${{ !inputs.scoped-secrets && secrets.MOBILE_RELEASE_EXPO_TOKEN || '' }}
     steps:
+      - name: Validate scoped release
+        if: inputs.scoped-secrets && inputs.platform != 'android' && inputs.platform != 'ios'
+        run: |
+          echo 'scoped-secrets requires android or ios' >&2
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.3'
           cache: false
 
-      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: '4.0.9'
 
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         if: inputs.java-version != ''
         with:
           distribution: corretto
           java-version: ${{ inputs.java-version }}
 
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         if: inputs.flutter-version-file != ''
         with:
           channel: stable
           flutter-version-file: ${{ inputs.flutter-version-file }}
           cache: true
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: inputs.node-version != ''
         with:
           node-version: ${{ inputs.node-version }}
-
-      - uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
-        if: env.MOBILE_RELEASE_MATCH_GIT_URL != ''
-        with:
-          ssh-private-key: ${{ secrets.MOBILE_RELEASE_MATCH_SSH_KEY }}
 
       - name: Install mobile-release
         env:
           VERSION: ${{ inputs.mobile-release-version }}
         run: go install "github.com/lucaswilliameufrasio/mobile-release/v2/cmd/mobile-release@${VERSION}"
 
+      - name: Check whether match needs SSH
+        id: match
+        if: ${{ !inputs.scoped-secrets || inputs.platform == 'ios' }}
+        env:
+          MATCH_URL: ${{ secrets.MOBILE_RELEASE_MATCH_GIT_URL }}
+        run: |
+          if [ -n "$MATCH_URL" ]; then echo 'enabled=true' >> "$GITHUB_OUTPUT"; fi
+
+      - uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
+        if: (!inputs.scoped-secrets || inputs.platform == 'ios') && steps.match.outputs.enabled == 'true'
+        with:
+          ssh-private-key: ${{ secrets.MOBILE_RELEASE_MATCH_SSH_KEY }}
+
       - name: Run mobile-release
         env:
+          MOBILE_RELEASE_ANDROID_KEYSTORE_BASE64: ${{ (!inputs.scoped-secrets || inputs.platform == 'android') && secrets.MOBILE_RELEASE_ANDROID_KEYSTORE_BASE64 || '' }}
+          MOBILE_RELEASE_ANDROID_KEYSTORE_PASSWORD: ${{ (!inputs.scoped-secrets || inputs.platform == 'android') && secrets.MOBILE_RELEASE_ANDROID_KEYSTORE_PASSWORD || '' }}
+          MOBILE_RELEASE_ANDROID_KEY_ALIAS: ${{ (!inputs.scoped-secrets || inputs.platform == 'android') && secrets.MOBILE_RELEASE_ANDROID_KEY_ALIAS || '' }}
+          MOBILE_RELEASE_ANDROID_KEY_PASSWORD: ${{ (!inputs.scoped-secrets || inputs.platform == 'android') && secrets.MOBILE_RELEASE_ANDROID_KEY_PASSWORD || '' }}
+          MOBILE_RELEASE_GOOGLE_PLAY_JSON_BASE64: ${{ (!inputs.scoped-secrets || inputs.platform == 'android') && secrets.MOBILE_RELEASE_GOOGLE_PLAY_JSON_BASE64 || '' }}
+          MOBILE_RELEASE_FIREBASE_SERVICE_ACCOUNT_BASE64: ${{ secrets.MOBILE_RELEASE_FIREBASE_SERVICE_ACCOUNT_BASE64 }}
+          MOBILE_RELEASE_APP_STORE_KEY_ID: ${{ (!inputs.scoped-secrets || inputs.platform == 'ios') && secrets.MOBILE_RELEASE_APP_STORE_KEY_ID || '' }}
+          MOBILE_RELEASE_APP_STORE_ISSUER_ID: ${{ (!inputs.scoped-secrets || inputs.platform == 'ios') && secrets.MOBILE_RELEASE_APP_STORE_ISSUER_ID || '' }}
+          MOBILE_RELEASE_APP_STORE_PRIVATE_KEY_BASE64: ${{ (!inputs.scoped-secrets || inputs.platform == 'ios') && secrets.MOBILE_RELEASE_APP_STORE_PRIVATE_KEY_BASE64 || '' }}
+          MOBILE_RELEASE_MATCH_GIT_URL: ${{ (!inputs.scoped-secrets || inputs.platform == 'ios') && secrets.MOBILE_RELEASE_MATCH_GIT_URL || '' }}
+          MOBILE_RELEASE_MATCH_PASSWORD: ${{ (!inputs.scoped-secrets || inputs.platform == 'ios') && secrets.MOBILE_RELEASE_MATCH_PASSWORD || '' }}
+          MOBILE_RELEASE_EXPO_TOKEN: ${{ secrets.MOBILE_RELEASE_EXPO_TOKEN }}
           COMMAND: ${{ inputs.command }}
           ENVIRONMENT: ${{ inputs.environment }}
           PLATFORM: ${{ inputs.platform }}

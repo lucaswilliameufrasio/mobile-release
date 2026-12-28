@@ -308,6 +308,9 @@ To require a person's approval before a release can read the store keys, pass
 [docs/release-approval.md](docs/release-approval.md). It covers public and
 private repositories, because GitHub's options depend on the plan.
 
+Independently, opt into [platform-specific credentials](docs/release-approval.md#optional-isolation-by-platform)
+with `scoped-secrets: true` in the reusable workflow. The default is `false`.
+
 ## Security
 
 - No secret goes into `release.toml`, process arguments or logs; printed

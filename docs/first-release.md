@@ -14,6 +14,11 @@ para o público vem [depois dos testes](#distribuição-pública).
 
 ## Preparação
 
+Opcional: para [separar as chaves por plataforma](release-approval.md#optional-isolation-by-platform),
+substitua `signed` e `internal` nos comandos `gh` e `send_file` pelos nomes
+dos ambientes GitHub de cada plataforma. Mantenha os nomes originais no
+`release.toml` e na CLI. A aprovação pode ser configurada separadamente.
+
 1. Na raiz do app, confira o `release.toml`. `android.package_name` deve coincidir
    com o `applicationId` de release; `ios.bundle_id`, com o Bundle Identifier do
    target. Confira também o scheme compartilhado e o projeto ou workspace do Xcode.

@@ -4,6 +4,44 @@ Store keys in CI let anyone who can run the workflow publish the app. This
 page adds a person's approval before the job starts and before it can read the
 keys. It uses GitHub environments, not a feature of the CLI.
 
+For signing keys and the first store upload, see the [first release guide](first-release.md).
+
+## Optional isolation by platform
+
+The reusable workflow defaults to `scoped-secrets: false`. To opt in, pin
+a commit that declares this input (v2.6.0 predates it). Create environments
+such as `signed-android`, `signed-ios`, `internal-android` and `internal-ios`
+**before** running the workflow. Give each only the keys needed for that
+destination and platform. Keep Play access out of `signed-android`.
+Use fixed choices for the two inputs. Omit `secrets: inherit` and remove
+duplicate repository or organization grants after verifying the migration.
+
+```yaml
+jobs:
+  release:
+    uses: lucaswilliameufrasio/mobile-release/.github/workflows/reusable-release.yml@<commit>
+    with:
+      environment: ${{ inputs.environment }}
+      platform: ${{ inputs.platform }}
+      github-environment: ${{ format('{0}-{1}', inputs.environment, inputs.platform) }}
+      scoped-secrets: true
+      mobile-release-version: v2.6.0
+```
+
+This mode rejects `all`. Setup steps receive no release credentials through
+the job environment. The CLI step gets the selected platform's credentials
+plus Firebase and Expo if configured. For iOS match, a separate step checks
+the repository URL and the SSH agent receives the deploy key. Use a read-only
+deploy key. Approval is independent: to require it, follow the steps below
+for **every** environment, including signing, and disable administrator bypass.
+
+Review the commit, workflow and dependencies before approving. Steps share a
+runner, and the CLI's child processes (including prepare scripts) can inherit
+its credentials. Run dependency installation separately when possible.
+If adding artifact uploads, allow only expected APK, AAB or IPA paths; never
+upload the entire output directory. Inspect packages for embedded credentials
+before making them public.
+
 ## What your plan allows
 
 | Repository | Approval in GitHub | Use |
