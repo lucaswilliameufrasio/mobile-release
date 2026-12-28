@@ -97,6 +97,15 @@ class VerifyBuild(unittest.TestCase):
                 mirror["fetch"]((path, "0" * 64))
         self.assertFalse(path.exists())
 
+    def test_maven_published_name(self):
+        path = self.args.app / "verification.xml"
+        checksum = "a" * 64
+        path.write_text('<components><component group="com.example" name="lib-android" version="1">'
+                        f'<artifact name="lib-release.aar"><sha256 value="{checksum}"/>'
+                        '</artifact></component></components>')
+        self.assertEqual(list(mirror["artifacts"](path)),
+                         [(Path("com/example/lib-android/1/lib-android-1.aar"), checksum)])
+
 
 if __name__ == "__main__":
     unittest.main()

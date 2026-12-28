@@ -21,11 +21,16 @@ def artifacts(path):
             hashes = artifact.findall("{*}sha256")
             if len(hashes) != 1 or not re.fullmatch("[a-f0-9]{64}", hashes[0].attrib["value"]):
                 raise ValueError(f"Expected a single SHA-256 for {filename}")
+            # Gradle module metadata may rename the downloaded AAR in its local cache.
+            if filename.endswith(".aar") and not filename.startswith(f"{name}-{version}"):
+                parts[-1] = f"{name}-{version}.aar"
             yield Path(*parts), hashes[0].attrib["value"]
 
 
 def fetch(item):
     path, expected = item
+    if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == expected:
+        return
     google = "https://dl.google.com/dl/android/maven2/"
     central = "https://repo.maven.apache.org/maven2/"
     origins = [central, google]
