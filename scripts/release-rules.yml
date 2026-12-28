@@ -1,0 +1,16 @@
+rules:
+  - id: remote-shell
+    languages: [generic]
+    severity: ERROR
+    message: Review downloaded commands executed by a shell.
+    pattern-regex: '(?i)\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z|k)?sh\b'
+  - id: credential-output
+    languages: [generic]
+    severity: ERROR
+    message: Review release credentials passed to output or network commands.
+    pattern-regex: '(?i)\b(?:echo|print(?:ln|f)?|console\.log|curl|wget|fetch|requests\.post|NSLog|logger)\b[^\n]{0,500}(?:MOBILE_RELEASE_(?:ANDROID_KEY|GOOGLE_PLAY|APP_STORE_PRIVATE|MATCH_PASSWORD|EXPO_TOKEN)|secrets\.|System\.getenv\(\)|process\.env\b|ENV\.to_h)'
+  - id: environment-dump
+    languages: [generic]
+    severity: ERROR
+    message: Review environment dumps in release code.
+    pattern-regex: '(?m)(?:^\s*(?:run:\s*)?|shellScript\s*=\s*")\b(?:printenv|env)\s*(?:$|[|>])'
