@@ -33,19 +33,75 @@ def exact(actual, expected, what):
         raise ValueError(what)
 
 
-def inventory(root, platform, policy):
-    components = []
-    files = {}
+def locked_library(name, version, checksum):
+    require(isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_-]+", name) and
+            isinstance(version, str) and re.fullmatch(r"\d+\.\d+\.\d+[-+.\w]*", version),
+            "Invalid registry coordinate")
+    require(isinstance(checksum, str) and re.fullmatch("[a-f0-9]{64}", checksum),
+            "Missing dependency SHA-256")
+    return {"type": "library", "name": name, "version": version,
+            "hashes": [{"alg": "SHA-256", "content": checksum}]}
 
-    def load(filename):
-        path = root / filename
-        require(path.resolve().is_relative_to(root.resolve()) and not path.is_symlink(), "Invalid lock path")
-        files[filename] = digest(path)
-        return path.read_text()
 
+def check_archives(stack, components):
+    from urllib.request import urlopen
+
+    require(stack in ("flutter", "jirau"), "Registry check requires Flutter or Jirau")
+    for component in components:
+        if "group" in component or not component.get("hashes"):
+            continue  # Maven and SwiftPM have separate verification paths.
+        name, version = component["name"], component["version"]
+        if stack == "flutter":
+            url = f"https://pub.dev/api/archives/{name}-{version}.tar.gz"
+        else:
+            url = f"https://static.crates.io/crates/{name}/{name}-{version}.crate"
+        checksum = hashlib.sha256()
+        with urlopen(url, timeout=60) as archive:
+            while chunk := archive.read(1024 * 1024):
+                checksum.update(chunk)
+        require(checksum.hexdigest() == component["hashes"][0]["content"],
+                f"Registry checksum mismatch: {name}-{version}")
+
+
+def cargo_inventory(text):
+    import tomllib
+
+    packages = tomllib.loads(text)["package"]
+    require(packages, "Empty Cargo lock")
+    for package in packages:
+        if "source" not in package:
+            require("checksum" not in package, "Invalid local Cargo package")
+            continue  # Workspace/path crates must be reviewed with the source.
+        require(package["source"] == "registry+https://github.com/rust-lang/crates.io-index",
+                "Unsupported Cargo source")
+        yield locked_library(package["name"], package["version"], package.get("checksum"))
+
+
+def pub_inventory(text):
+    import yaml
+
+    class LockLoader(yaml.SafeLoader):
+        def construct_mapping(self, node, deep=False):
+            mapping = super().construct_mapping(node, deep)
+            require(len(mapping) == len(node.value), "Duplicate Pub lock key")
+            return mapping
+
+    packages = yaml.load(text, Loader=LockLoader)["packages"]
+    require(isinstance(packages, dict) and packages, "Empty Pub lock")
+    for name, entry in packages.items():
+        desc = entry["description"]
+        if entry["source"] == "sdk":
+            require(desc == "flutter", "Unexpected Pub SDK")
+            continue
+        require(entry["source"] == "hosted" and desc["url"] == "https://pub.dev"
+                and desc["name"] == name, "Unsupported Pub source")
+        yield locked_library(name, entry["version"], desc.get("sha256"))
+
+
+def bun_inventory(text, policy):
     # Bun's text lock permits trailing commas. Preserve commas inside JSON strings.
     text = re.sub(r'"(?:\\.|[^"\\])*"|,(?=\s*[\]}])',
-                  lambda match: "" if match[0] == "," else match[0], load("bun.lock"))
+                  lambda match: "" if match[0] == "," else match[0], text)
     packages = json.loads(text)["packages"]
     require(packages, "Empty Bun lock")
     seen = set()
@@ -59,10 +115,36 @@ def inventory(root, platform, policy):
         checksum = base64.b64decode(entry[-1][7:], validate=True)
         require(len(checksum) == 64, "Invalid Bun integrity")
         if (name, version, checksum) not in seen:
-            components.append({"type": "library", "name": name, "version": version,
-                               "hashes": [{"alg": "SHA-512", "content": checksum.hex()}]})
+            yield {"type": "library", "name": name, "version": version,
+                   "hashes": [{"alg": "SHA-512", "content": checksum.hex()}]}
             seen.add((name, version, checksum))
+
+
+def inventory(root, platform, policy):
+    components = []
+    files = {}
+
+    def load(filename):
+        path = root / filename
+        require(path.resolve().is_relative_to(root.resolve()) and not path.is_symlink(), "Invalid lock path")
+        files[filename] = digest(path)
+        return path.read_text()
+
+    stack = policy.get("stack", "nitroui")
+    require(stack in ("nitroui", "flutter", "jirau", "native"), "Unknown build stack")
+    if stack == "nitroui":
+        components.extend(bun_inventory(load("bun.lock"), policy))
+    elif stack in ("flutter", "jirau"):
+        lock, parse = (("pubspec.lock", pub_inventory) if stack == "flutter"
+                       else ("Cargo.lock", cargo_inventory))
+        text = load(lock)
+        require(files[lock] == policy["lockSha256"], "Dependency lock mismatch")
+        components.extend(parse(text))
     if platform == "ios":
+        if policy["swiftLock"] is None:
+            require(stack != "nitroui" and policy["swiftPins"] == {}
+                    and not any(root.rglob("Package.resolved")), "Unexpected Swift dependencies")
+            return components, files
         pins = json.loads(load(policy["swiftLock"]))["pins"]
         expected = policy["swiftPins"]
         exact([p["identity"] for p in pins], expected, "Swift packages")
@@ -72,10 +154,14 @@ def inventory(root, platform, policy):
             components.append({"type": "library", "name": pin["identity"],
                                "version": pin["state"]["revision"]})
     else:
-        wrapper = "android/gradle/wrapper/gradle-wrapper.jar"
+        android = policy.get("androidRoot", "android")
+        require(android in (".", "android"), "Invalid Android project root")
+        wrapper = str(Path(android) / "gradle/wrapper/gradle-wrapper.jar")
+        require(not (root / wrapper).is_symlink() and
+                (root / wrapper).resolve().is_relative_to(root.resolve()), "Invalid wrapper path")
         files[wrapper] = digest(root / wrapper)
         require(files[wrapper] == policy["wrapperSha256"], "Unexpected Gradle wrapper")
-        props = load("android/gradle/wrapper/gradle-wrapper.properties")
+        props = load(wrapper.removesuffix(".jar") + ".properties")
         require([line for line in props.splitlines() if line.startswith("distributionSha256Sum=")]
                 == ["distributionSha256Sum=" + policy["distributionSha256"]], "Unpinned Gradle distribution")
         xml = ET.fromstring(load(policy["mavenLock"]))
@@ -152,7 +238,14 @@ def inspect(path, entries, policy, number):
                         for k in entries), "Unexpected feature module")
     check_manifest(subprocess.check_output(command, timeout=90), policy, number)
     libraries = {k for k in entries if k.endswith(".so")}
-    expected = {f"{prefix}lib/{abi}/{lib}" for abi in policy["abis"] for lib in policy["libraries"]}
+    if "librariesByAbi" in policy or "apkLibrariesByAbi" in policy:
+        require("abis" not in policy and "libraries" not in policy, "Ambiguous library policy")
+        by_abi = policy["librariesByAbi"]
+        if path.suffix == ".apk":
+            by_abi = policy.get("apkLibrariesByAbi", by_abi)
+    else:
+        by_abi = dict.fromkeys(policy["abis"], policy["libraries"])
+    expected = {f"{prefix}lib/{abi}/{lib}" for abi, names in by_abi.items() for lib in names}
     exact(libraries, expected, "Native libraries")
     exact([k for k in entries if k.endswith((".dex", ".js", ".jar", ".apk"))],
           [prefix + ("dex/" if prefix and k.endswith(".dex") else "") + k
@@ -167,6 +260,8 @@ def write(path, value):
 def verify(args):
     policy = json.loads((args.app / "release-policy.json").read_text())
     components, locks = inventory(args.app, args.platform, policy)
+    if args.check_archives:
+        check_archives(policy.get("stack"), components)
     if not args.primary:
         require(not (args.repeat or args.inspect or args.sbom or args.provenance),
                 "Package validation requires primary input")
@@ -203,7 +298,8 @@ def verify(args):
             "artifact": os.getenv("PRIMARY"), "repeatArtifact": os.getenv("REPEAT"),
             "verifierSha256": digest(Path(__file__)),
             "policySha256": digest(args.app / "release-policy.json"), "inputsSha256": locks,
-            "inspected": args.inspect, "unsignedSha256": outputs, "repeatSha256": comparisons,
+            "inspected": args.inspect, "registryArchivesChecked": args.check_archives,
+            "unsignedSha256": outputs, "repeatSha256": comparisons,
         })
     print(f"Inspected: {args.inspect}; matched repeat: {bool(args.repeat)}; dependencies: {len(components)}")
     for name, checksum in outputs.items():
@@ -218,6 +314,6 @@ if __name__ == "__main__":
     parser.add_argument("--repeat", type=Path)
     parser.add_argument("--number")
     parser.add_argument("--report", type=Path, default=Path("evidence"))
-    for flag in ("inspect", "sbom", "provenance"):
+    for flag in ("inspect", "sbom", "provenance", "check-archives"):
         parser.add_argument("--" + flag, action="store_true")
     verify(parser.parse_args())

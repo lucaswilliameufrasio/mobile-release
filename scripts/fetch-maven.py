@@ -24,6 +24,8 @@ def artifacts(path):
             # Gradle module metadata may rename the downloaded AAR in its local cache.
             if filename.endswith(".aar") and not filename.startswith(f"{name}-{version}"):
                 parts[-1] = f"{name}-{version}.aar"
+            if filename == f"{name}-metadata-{version}-all.jar":
+                parts[-1] = f"{name}-{version}-all.jar"
             yield Path(*parts), hashes[0].attrib["value"]
 
 
@@ -38,13 +40,20 @@ def fetch(item):
             ("com", "google", "android"), ("com", "google", "firebase")):
         origins.reverse()
     origins.append("https://plugins.gradle.org/m2/")
+    if path.parts[:2] == ("io", "flutter"):
+        origins = ["https://storage.googleapis.com/download.flutter.io/"]
     path.parent.mkdir(parents=True, exist_ok=True)
+    mismatch = False
     for origin in origins:
         for attempt in range(3):
             try:
                 with urlopen(origin + path.as_posix(), timeout=90) as response:
                     data = response.read()
                 if hashlib.sha256(data).hexdigest() != expected:
+                    # Plugin marker POMs may differ between Central and the portal.
+                    if path.name.endswith(".pom") and path.parts[-3].endswith(".gradle.plugin"):
+                        mismatch = True
+                        break
                     raise ValueError(f"Checksum mismatch: {path}")
                 path.write_bytes(data)
                 return
@@ -54,6 +63,8 @@ def fetch(item):
                 if attempt == 2:
                     raise
                 time.sleep(2 ** attempt)
+    if mismatch:
+        raise ValueError(f"Checksum mismatch: {path}")
     raise ValueError(f"Missing artifact: {path}")
 
 

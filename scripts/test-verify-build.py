@@ -23,7 +23,7 @@ class VerifyBuild(unittest.TestCase):
         root = Path(temp.name)
         self.args = argparse.Namespace(platform="ios", app=root, number="42", primary=root / "first",
                                        repeat=root / "second", report=root / "evidence", inspect=True,
-                                       sbom=True, provenance=True)
+                                       sbom=True, provenance=True, check_archives=False)
         policy = {"workspaces": ["local"], "swiftLock": "Package.resolved",
                   "swiftPins": {"lib": "a" * 40},
                   "ios": {"identifier": "example.test", "usage": [], "embedded": []}}
@@ -61,6 +61,91 @@ class VerifyBuild(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unpinned"):
             verify["verify"](self.args)
 
+    def test_native_no_package_manager(self):
+        root = self.args.app
+        clean = root / "native"
+        clean.mkdir()
+        policy = {"stack": "native", "swiftLock": None, "swiftPins": {}}
+        self.assertEqual(verify["inventory"](clean, "ios", policy), ([], {}))
+        with self.assertRaisesRegex(ValueError, "Swift dependencies"):
+            verify["inventory"](root, "ios", policy)
+        with self.assertRaisesRegex(ValueError, "Unknown build stack"):
+            verify["inventory"](clean, "ios", dict(policy, stack="typo"))
+
+    def test_stack_locks(self):
+        for stack, name, text in [
+            ("jirau", "Cargo.lock", '''
+[[package]]
+name = "local"
+version = "1"
+[[package]]
+name = "example"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "HASH"
+'''),
+            ("flutter", "pubspec.lock", '''
+packages:
+  flutter:
+    source: sdk
+    description: flutter
+  example:
+    source: hosted
+    version: "1.0.0"
+    description: {name: example, url: "https://pub.dev", sha256: "HASH"}
+''')]:
+            with self.subTest(stack=stack):
+                root = self.args.app / stack
+                root.mkdir()
+                path = root / name
+                path.write_text(text.replace("HASH", "a" * 64))
+                policy = {"stack": stack, "lockSha256": verify["digest"](path),
+                          "swiftLock": None, "swiftPins": {}}
+                components, files = verify["inventory"](root, "ios", policy)
+                self.assertEqual(files, {name: policy["lockSha256"]})
+                self.assertEqual([c["name"] for c in components], ["example"])
+                self.assertEqual(components[0]["hashes"][0]["content"], "a" * 64)
+                path.write_text(text)
+                with self.assertRaisesRegex(ValueError, "lock mismatch"):
+                    verify["inventory"](root, "ios", policy)
+                policy["lockSha256"] = verify["digest"](path)
+                with self.assertRaisesRegex(ValueError, "SHA-256"):
+                    verify["inventory"](root, "ios", policy)
+
+    def test_other_sources(self):
+        with self.assertRaisesRegex(ValueError, "Cargo source"):
+            list(verify["cargo_inventory"]('[[package]]\nsource = "git+https://example.org"'))
+        with self.assertRaisesRegex(ValueError, "Pub source"):
+            list(verify["pub_inventory"]("packages: {lib: {source: path, description: local}}"))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            list(verify["pub_inventory"]("packages: {lib: {}, lib: {}}"))
+
+    def test_registry_archive_drift(self):
+        lib = verify["locked_library"]("lib", "1.0.0", verify["digest"](self.args.app / "bun.lock"))
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(b"unexpected")):
+            with self.assertRaisesRegex(ValueError, "Registry checksum"):
+                verify["check_archives"]("jirau", [lib])
+        with self.assertRaisesRegex(ValueError, "coordinate"):
+            verify["locked_library"]("../other", "1.0.0", "a" * 64)
+
+    def test_abi_specific_libraries(self):
+        policy = {"identifier": "example.test", "components": [], "permissions": [],
+                  "executables": ["classes.dex"], "librariesByAbi": {"arm64-v8a": ["libcore.so"]}}
+        xml = b'''<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+            package="example.test" android:versionCode="42"><application/></manifest>'''
+        files = ["classes.dex", "lib/arm64-v8a/libcore.so"]
+        with patch("subprocess.check_output", return_value=xml):
+            verify["inspect"](Path("app.apk"), files, policy, "42")
+            with self.assertRaisesRegex(ValueError, "Native libraries"):
+                verify["inspect"](Path("app.apk"), files + ["lib/x86/libcore.so"], policy, "42")
+            policy["apkLibrariesByAbi"] = {"arm64-v8a": ["libcore.so"], "mips": ["libjna.so"]}
+            verify["inspect"](Path("app.apk"), files + ["lib/mips/libjna.so"], policy, "42")
+            with patch.dict(os.environ, {"BUNDLETOOL": "tool.jar"}):
+                bundle = ["base/dex/classes.dex", "base/lib/arm64-v8a/libcore.so"]
+                verify["inspect"](Path("app.aab"), bundle, policy, "42")
+                with self.assertRaisesRegex(ValueError, "Native libraries"):
+                    verify["inspect"](Path("app.aab"), bundle + ["base/lib/mips/libjna.so"], policy, "42")
+
     def test_permission_change(self):
         xml = """<manifest xmlns:android="http://schemas.android.com/apk/res/android"
             package="example.test" android:versionCode="42">
@@ -97,6 +182,20 @@ class VerifyBuild(unittest.TestCase):
                 mirror["fetch"]((path, "0" * 64))
         self.assertFalse(path.exists())
 
+    def test_flutter_engine_origin(self):
+        path = Path("io/flutter/flutter_embedding_release/1/lib.jar")
+        previous = Path.cwd()
+        self.addCleanup(os.chdir, previous)
+        os.chdir(self.args.app)
+        with patch.dict(mirror["fetch"].__globals__, {"urlopen": self.flutter_response}):
+            mirror["fetch"]((path, verify["digest"](Path("bun.lock"))))
+        self.assertEqual(path.read_bytes(), Path("bun.lock").read_bytes())
+
+    def flutter_response(self, url, timeout):
+        self.assertEqual(url, "https://storage.googleapis.com/download.flutter.io/"
+                         "io/flutter/flutter_embedding_release/1/lib.jar")
+        return io.BytesIO(Path("bun.lock").read_bytes())
+
     def test_maven_published_name(self):
         path = self.args.app / "verification.xml"
         checksum = "a" * 64
@@ -105,6 +204,30 @@ class VerifyBuild(unittest.TestCase):
                         '</artifact></component></components>')
         self.assertEqual(list(mirror["artifacts"](path)),
                          [(Path("com/example/lib-android/1/lib-android-1.aar"), checksum)])
+
+    def test_kotlin_metadata_name(self):
+        path = self.args.app / "verification.xml"
+        checksum = "a" * 64
+        path.write_text('<components><component group="org.test" name="lib" version="1">'
+                        '<artifact name="lib-metadata-1-all.jar"><sha256 value="'
+                        + checksum + '"/></artifact></component></components>')
+        self.assertEqual(list(mirror["artifacts"](path)),
+                         [(Path("org/test/lib/1/lib-1-all.jar"), checksum)])
+
+    def test_plugin_marker_requires_matching_origin(self):
+        previous = Path.cwd()
+        self.addCleanup(os.chdir, previous)
+        os.chdir(self.args.app)
+        path = Path("org/example/example.gradle.plugin/1/marker.pom")
+        data = Path("bun.lock").read_bytes()
+        def download(url, timeout):
+            return io.BytesIO(data if url.startswith("https://plugins.gradle.org/") else b"other")
+        with patch.dict(mirror["fetch"].__globals__, {"urlopen": download}):
+            with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
+                mirror["fetch"]((path, "0" * 64))
+            self.assertFalse(path.exists())
+            mirror["fetch"]((path, verify["digest"](Path("bun.lock"))))
+            self.assertEqual(path.read_bytes(), data)
 
 
 if __name__ == "__main__":
