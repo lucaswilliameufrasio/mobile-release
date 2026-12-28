@@ -45,12 +45,14 @@ def check_zip(path):
         size = 0
         for entry in archive.infolist():
             name = entry.filename.rstrip("/")
+            # Android keeps case-sensitive resource names; only IPA is extracted on macOS.
+            key = name.casefold() if path.suffix == ".ipa" else name
             size += entry.file_size
             require(size <= 2**31 and "\\" not in name and
                     all(part not in ("", ".", "..") for part in name.split("/")) and
-                    not stat.S_ISLNK(entry.external_attr >> 16) and name.casefold() not in seen,
+                    not stat.S_ISLNK(entry.external_attr >> 16) and key not in seen,
                     "Unsafe or duplicate archive entry")
-            seen.add(name.casefold())
+            seen.add(key)
             require(not re.fullmatch(r"meta-inf/[^/]+\.(sf|rsa|dsa|ec)", name.lower()),
                     "Expected unsigned input")
 

@@ -30,6 +30,16 @@ class IsolatedRelease(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     release.check_zip(path)
 
+    def test_android_resources_are_case_sensitive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "app.apk"
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("res/1N.xml", b"1")
+                z.writestr("res/1n.xml", b"2")
+            release.check_zip(path)
+            with self.assertRaises(SystemExit):
+                release.check_zip(path.rename(path.with_suffix(".ipa")))
+
     def test_internal_only(self):
         dummy = base64.b64encode(b"fixture").decode()
         with patch.dict(os.environ, {
