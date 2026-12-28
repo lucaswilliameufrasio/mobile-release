@@ -8,6 +8,7 @@ on:
       repeat: { type: string, default: "" }
       reproducible: { type: boolean, default: false }
       inspect: { type: boolean, default: false }
+      check-archives: { type: boolean, default: false }
       sbom: { type: boolean, default: false }
       provenance: { type: boolean, default: false }
     outputs:
@@ -44,7 +45,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lucaswilliameufrasio/mobile-release
-          ref: 3d9af5721416bbfd4e3c6cab3bff442698ea94f9
+          ref: 32a5f6d845ff2b42cb7ed526a0cfe48d621fee87
           path: tools
           sparse-checkout: scripts
           persist-credentials: false
@@ -72,6 +73,7 @@ jobs:
         shell: bash
         env:
           INSPECT: ${{ inputs.inspect }}
+          CHECK_ARCHIVES: ${{ inputs.check-archives }}
           SBOM: ${{ inputs.sbom }}
           PROVENANCE: ${{ inputs.provenance }}
           BUNDLETOOL: ${{ github.workspace }}/bundletool.jar
@@ -80,10 +82,11 @@ jobs:
           opts=(--app app --primary primary --number "$BUILD_NUMBER")
           if [[ "$COMPARE" == true ]]; then opts+=(--repeat repeat); fi
           if [[ "$INSPECT" == true ]]; then opts+=(--inspect); fi
+          if [[ "$CHECK_ARCHIVES" == true ]]; then opts+=(--check-archives); fi
           if [[ "$SBOM" == true ]]; then opts+=(--sbom); fi
           if [[ "$PROVENANCE" == true ]]; then opts+=(--provenance); fi
           echo "### $GITHUB_SHA: $PLATFORM build $BUILD_NUMBER, artifact $PRIMARY" >> "$GITHUB_STEP_SUMMARY"
-          python3 -I tools/scripts/verify-build.py "$PLATFORM" "${opts[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          /usr/bin/python3 -I tools/scripts/verify-build.py "$PLATFORM" "${opts[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "artifact=$PRIMARY" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.sbom || inputs.provenance

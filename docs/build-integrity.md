@@ -1,12 +1,71 @@
 # Verify a native build before signing
 
 This is optional. Existing `deploy` commands and release workflows do not
-invoke these checks. The examples target a Bun app with a native Gradle
-project or Xcode project. Adapt the inventory to other package managers.
+invoke these checks. The verifier accepts unsigned `app.apk` and `app.aab`
+together, or a single `app.ipa`. The caller owns the build steps.
+
+## Choose the dependency policy
+
+Set `stack` in `release-policy.json` at the checkout root. This setting is
+independent of `release.toml`. Use Python 3.11+ with `-I`; Flutter also
+requires PyYAML in that interpreter (`python3 -I -c 'import yaml'`).
+
+| `stack` | Reviewed inputs | Installation before isolating the build |
+| --- | --- | --- |
+| `nitroui` (default) | `bun.lock`, `workspaces`, SHA-512 integrity | `bun install --frozen-lockfile --ignore-scripts` |
+| `flutter` | `pubspec.lock`, `lockSha256`, pub.dev archive hashes | `flutter pub get --enforce-lockfile` |
+| `jirau` | `Cargo.lock`, `lockSha256`, crates.io archive hashes | `cargo fetch --locked` |
+| `native` | Gradle and/or SwiftPM only | Preload the platform dependencies |
+
+For Flutter and Jirau, set `lockSha256` to the lowercase SHA-256 of the
+reviewed lockfile bytes. `--check-archives` (workflow `check-archives: true`)
+also downloads each registry archive and compares its SHA-256 without
+extracting it. Run this during connected preparation or verification. It
+doesn't inspect the installed cache. Always verify the transferred tree
+separately. Review local Rust crates as source. Pin the SDK and compiler
+separately. Git dependencies, alternate registries and Pub path packages
+are unsupported. CocoaPods is outside this inventory.
+
+* **Android:** `androidRoot` defaults to `android`; use `"."` for a standalone
+  Gradle project. `mavenLock` stays relative to the checkout. Remove any
+  debug signing configuration from the release variant. Use Gradle release
+  tasks for both packages. For Flutter, pre-cache the engine and prepare
+  `local.properties` with matching version information. For Jirau, preinstall
+  Rust targets, NDK and `cargo-ndk`, set `CARGO_NET_OFFLINE=true` and check
+  that `Cargo.lock` remains unchanged after the generated FFI script.
+* **iOS:** when there is no external SwiftPM resolution, explicitly set
+  `"swiftLock": null, "swiftPins": {}` for Flutter, Jirau or native. This
+  fails if the checkout contains `Package.resolved`. Otherwise provide the
+  lock and pins below. Flutter uses `flutter build ios --release --no-pub
+  --no-codesign`; Jirau uses `bash scripts/build-ios-ffi.sh release` and
+  `xcodegen generate --spec ios/project.yml` before the Xcode build.
+  Package the unsigned app as `Payload/<name>.app` inside the IPA.
+  Wrapping all of Xcode in `sandbox-exec` can break SwiftPM's nested
+  sandbox. Restrict network access in the individual build scripts instead;
+  this leaves Xcode itself online.
+* **Library differences:** for a uniform Android package use `abis` and
+  `libraries`. Otherwise replace both with `librariesByAbi`. An optional
+  `apkLibrariesByAbi` replaces the entire map for APK only. For example,
+  JNA can package legacy ABIs in APK that Gradle excludes from AAB.
+  Review every ABI: a library present only on some architectures can
+  make an app unusable on others. Prefer limiting the build to supported
+  ABIs. The verifier checks exact paths, not runtime compatibility.
+
+Example fragment inside `android` for an app with different package layouts:
+
+```json
+{
+  "librariesByAbi": {"arm64-v8a": ["libcore.so", "libjnidispatch.so"]},
+  "apkLibrariesByAbi": {
+    "arm64-v8a": ["libcore.so", "libjnidispatch.so"],
+    "armeabi": ["libjnidispatch.so"]
+  }
+}
+```
 
 ## Set up the build
 
-1. Review `bun.lock` and commit `release-policy.json` at the app root.
+1. Review the applicable locks and commit `release-policy.json` at the app root.
    [Example policy](https://github.com/lucaswilliameufrasio/puca/blob/master/release-policy.json).
    Record expected workspace paths, identifiers, permissions, components
    (type, name, exported flag and required permission), native libraries,
@@ -24,10 +83,11 @@ project or Xcode project. Adapt the inventory to other package managers.
    Record the relative path in `swiftLock` and each revision in `swiftPins`.
 3. Check out a reviewed revision of this repository separately as `tools`.
    Run `python3 -I tools/scripts/verify-build.py android --app app` (or `ios`)
-   before installation. Run `bun install --frozen-lockfile --ignore-scripts`
-   in `app` with a fresh cache. For Android, run `fetch-maven.py` from an
+   before installation. Install as above with a fresh cache. For Android,
+   run `fetch-maven.py` from an
    empty directory with the absolute path to the reviewed XML. This downloads
-   only listed artifacts from Google, Maven Central or the plugin portal,
+   only listed artifacts from Google, Maven Central, the plugin portal or
+   Flutter's engine repository (`io.flutter`),
    checking SHA-256. Transfer that directory, the Gradle distribution and
    dependencies to the build jobs. Run `dependency-digest.py` with the same
    relative directory arguments before caching and after restoration. Pass the
